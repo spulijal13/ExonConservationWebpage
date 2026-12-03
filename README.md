@@ -28,6 +28,10 @@ Stop with `Ctrl+C` or `docker compose down`. Data stays in Docker's database vol
 - Select an assembly, then select **Load assembly**.
 - Enter filters and select **Search**. Blank filters include all records.
 - Gene search matches part of a name, ignoring case: `MARCHF1` also matches `MARCHF10`.
+- Check **Exact Match** to match the whole gene name, still ignoring case. It is off by default.
+- Results and downloads sort by chromosome (1–22, X, Y, M/MT), gene name, then
+  numeric exon number, regardless of strand. Other chromosomes follow alphabetically;
+  missing exon numbers come last within each gene. Original exon numbers are preserved.
 - Coordinate filters require exon start ≥ entered start and exon end ≤ entered end.
   They find contained exons, not every overlapping exon.
 - Scroll or use **Go to result**. Only 200 rows are loaded at once.

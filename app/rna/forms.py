@@ -32,6 +32,7 @@ class SearchForm(forms.Form):
 
     chromosome = forms.ChoiceField(choices=CHROMOSOME_CHOICES, required=False, label="Chromosome")
     gene_name = forms.CharField(required=False, label='Gene Name')
+    gene_exact_match = forms.BooleanField(required=False, initial=False, label='Exact Match')
     start_position = forms.IntegerField(required=False, label='Starting Position')
     end_position = forms.IntegerField(required=False, label="Ending Position")
     length = forms.IntegerField(required=False, label="Exon Length")
@@ -71,6 +72,8 @@ class SearchForm(forms.Form):
             if column not in self.available:
                 self.fields.pop(field, None)
                 self.fields.pop(field + '_comparison', None)
+        if 'gene_name' not in self.fields:
+            self.fields.pop('gene_exact_match', None)
         self.load_dropdown_choices(assembly)
         for field in FILTER_FIELDS:
             comparison = field + '_comparison'

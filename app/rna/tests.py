@@ -282,7 +282,7 @@ class Hg19CacheTests(TestCase):
             path.write_text('exon_id,name,chrm,start,end,strand\na,NEW,chrX,1,10,+\nb,BETA,chr2,20,30,+\n')
             call_command('import_exons', assembly='hg19', path=path, stdout=io.StringIO())
         response = self.client.get('/', params)
-        self.assertEqual(response.context['exons'], [('NEW',), ('BETA',)])
+        self.assertEqual(response.context['exons'], [('BETA',), ('NEW',)])
         self.assertIn(('chrX', 'chrX'), response.context['form'].fields['chromosome'].choices)
         self.assertNotIn('phylo_p', response.context['form'].fields)
         self.assertNotEqual(ExonDataset.objects.get(pk='hg19').source_sha256, 'test-revision')
@@ -429,3 +429,69 @@ class DeploymentTests(TestCase):
         self.assertEqual(response.json()['rows'], [['prefix-test']])
         response = self.client.get('/', dict(params, download='1', download_format='csv'), SCRIPT_NAME='/exons')
         self.assertEqual(b''.join(response.streaming_content).decode(), 'exon_id\r\nprefix-test\r\n')
+
+
+class ResultOrderingTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_order_is_shared_by_page_windows_and_downloads(self):
+        from .models import ExonDataset, Hg38ExonConservation
+        # IDs deliberately disagree with chromosome and numeric exon order.
+        records = [
+            ('z', 'chr1', 'ALPHA', '1', '-'),
+            ('y', 'chr1', 'ALPHA', '2', '-'),
+            ('x', 'chr1', 'ALPHA', '10', '+'),
+            ('w', 'chr1', 'ALPHA', None, '+'),
+            ('v', 'chr1', 'BETA', '1', '+'),
+            ('u', 'chr2', 'ALPHA', '1', '+'),
+            ('t', 'chr10', 'ALPHA', '1', '+'),
+            ('s', 'chrX', 'ALPHA', '1', '+'),
+            ('r', 'chrY', 'ALPHA', '1', '+'),
+            ('q', 'chrM', 'ALPHA', '1', '+'),
+            ('p', 'chrUn', 'ALPHA', '1', '+'),
+            ('o', None, 'ALPHA', '1', '+'),
+        ]
+        expected = [record[0] for record in records]
+        for assembly, model in [('hg19', ExonConservation), ('hg38', Hg38ExonConservation)]:
+            with self.subTest(assembly=assembly):
+                ExonDataset.objects.create(assembly=assembly, source_sha256='ordering',
+                    row_count=len(records), available_fields=['exon_id', 'name', 'chrm', 'exon_number'])
+                for identifier, chromosome, gene, rank, strand in records:
+                    model.objects.create(exon_id=identifier, chrm=chromosome, name=gene, strand=strand,
+                        exon_number=f'{rank}_12' if assembly == 'hg19' and rank else rank)
+                params = {'assembly': assembly, 'columns': ['exon_id']}
+                page = self.client.get('/', params)
+                self.assertEqual(page.context['exons'], [(identifier,) for identifier in expected])
+                window = self.client.get('/', dict(params, results_window='1', offset='2'))
+                self.assertEqual(window.json()['rows'], [[identifier] for identifier in expected[2:]])
+                for fmt in ('csv', 'txt'):
+                    export = self.client.get('/', dict(params, download='1', download_format=fmt))
+                    rows = list(csv.reader(io.StringIO(b''.join(export.streaming_content).decode())))
+                    self.assertEqual(rows, [['exon_id']] + [[identifier] for identifier in expected])
+
+    def test_exact_match_is_optional_case_insensitive_and_preserved(self):
+        from .models import ExonDataset, Hg38ExonConservation
+        for assembly, model in [('hg19', ExonConservation), ('hg38', Hg38ExonConservation)]:
+            with self.subTest(assembly=assembly):
+                ExonDataset.objects.create(assembly=assembly, source_sha256='matching', row_count=3,
+                    available_fields=['exon_id', 'name'])
+                for identifier, name in [('a', 'MARCHF1'), ('b', 'MARCHF10'), ('c', 'OTHER')]:
+                    model.objects.create(exon_id=identifier, name=name)
+                params = {'assembly': assembly, 'columns': ['exon_id'], 'gene_name': 'marchf1'}
+                partial = self.client.get('/', params)
+                self.assertEqual(partial.context['result_count'], 2)
+                self.assertFalse(partial.context['form']['gene_exact_match'].value())
+                params['gene_exact_match'] = 'on'
+                exact = self.client.get('/', params)
+                self.assertEqual(exact.context['exons'], [('a',)])
+                self.assertTrue(exact.context['form']['gene_exact_match'].value())
+                window = self.client.get('/', dict(params, results_window='1'))
+                self.assertEqual(window.json()['rows'], [['a']])
+                for fmt in ('csv', 'txt'):
+                    export = self.client.get('/', dict(params, download='1', download_format=fmt))
+                    self.assertEqual(b''.join(export.streaming_content).decode(), 'exon_id\r\na\r\n')
+                blank = self.client.get('/', dict(params, gene_name=''))
+                self.assertEqual(blank.context['result_count'], 3)

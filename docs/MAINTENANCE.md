@@ -67,7 +67,10 @@ do not delete metadata or modify scientific values just to force a reload.
 
 ## Performance and data safety
 
-- Results are ordered by exon ID. The browser holds at most four result windows.
+- `order_exons()` sorts queries by natural chromosome order, case-insensitive gene
+  name, numeric exon rank, and exon ID to break ties. hg19 `7_8` uses rank 7.
+  Sorting is calculated in SQL, with no schema or CSV changes; profile large searches
+  before adding sorting indexes. The browser holds at most four result windows.
 - Each Python worker caches at most 128 entries for five minutes. Every request
   reads the dataset fingerprint; a changed import makes old cache keys obsolete.
   Direct admin/SQL edits can remain cached for five minutes. Downloads bypass this cache.

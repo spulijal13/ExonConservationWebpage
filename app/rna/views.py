@@ -4,7 +4,7 @@ from django.shortcuts import render
 from .datasets import ASSEMBLIES
 from .query_cache import cached_exons
 from .forms import SearchForm, COLUMN_CHOICES
-from .search import filter_exons
+from .search import filter_exons, order_exons
 from .exports import export_exons
 from django.http import JsonResponse, HttpResponseBadRequest
 
@@ -23,7 +23,7 @@ def exon_search(request):
     if valid_search:
         exons = filter_exons(model.objects.all(), form.cleaned_data)
 
-    exons = exons.order_by('exon_id')
+    exons = order_exons(exons)
     selected = form.cleaned_data.get('columns', []) if form.is_bound else [name for name, _ in form.fields['columns'].choices]
     fields = [name for name, _ in COLUMN_CHOICES if name in selected]
     headers = [label for name, label in COLUMN_CHOICES if name in selected]

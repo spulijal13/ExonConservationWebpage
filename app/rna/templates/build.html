@@ -33,6 +33,12 @@
             <div class="filter-control">{{ field.label_tag }} {{ field }}
                 <div class="field-errors" id="{{ field.auto_id }}_errors">{{ field.errors }}</div>
             </div>
+            {% if field.name == 'gene_name' %}
+            <div class="gene-match-control">
+                <label for="{{ form.gene_exact_match.id_for_label }}">{{ form.gene_exact_match }} Exact Match</label>
+                <div class="field-errors" id="{{ form.gene_exact_match.auto_id }}_errors">{{ form.gene_exact_match.errors }}</div>
+            </div>
+            {% endif %}
             {% if comparison %}<div class="filter-control">
                 {{ comparison.label_tag }} {{ comparison }}
                 <div class="field-errors" id="{{ comparison.auto_id }}_errors">{{ comparison.errors }}</div>
